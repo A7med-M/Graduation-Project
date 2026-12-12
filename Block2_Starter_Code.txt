@@ -1,0 +1,268 @@
+Block 2 starter project - create the folder block2-analysis and put each file in the path shown.
+Then in IntelliJ: File > Open > pom.xml > Open as Project. Run Block2Application.
+
+==================================================
+FILE: block2-analysis/pom.xml
+==================================================
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>2.7.18</version>
+    <relativePath/>
+  </parent>
+  <groupId>com.block2</groupId>
+  <artifactId>analysis</artifactId>
+  <version>0.0.1-SNAPSHOT</version>
+  <name>block2-analysis</name>
+  <properties>
+    <java.version>11</java.version>
+  </properties>
+  <dependencies>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-data-jpa</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+</project>
+
+
+==================================================
+FILE: block2-analysis/src/main/resources/application.properties
+==================================================
+# In-memory H2 database. Data is lost when the app stops.
+spring.datasource.url=jdbc:h2:mem:block2;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+spring.datasource.driverClassName=org.h2.Driver
+spring.datasource.username=sa
+spring.datasource.password=
+
+# H2 web console: http://localhost:8080/h2-console
+spring.h2.console.enabled=true
+spring.h2.console.path=/h2-console
+
+# Hibernate creates the tables from the entity classes.
+spring.jpa.hibernate.ddl-auto=create-drop
+spring.jpa.show-sql=true
+
+
+==================================================
+FILE: block2-analysis/src/main/java/com/block2/analysis/Block2Application.java
+==================================================
+package com.block2.analysis;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class Block2Application {
+    public static void main(String[] args) {
+        SpringApplication.run(Block2Application.class, args);
+    }
+}
+
+
+==================================================
+FILE: block2-analysis/src/main/java/com/block2/analysis/FetchStatus.java
+==================================================
+package com.block2.analysis;
+
+/** State of one Codeforces fetch. A missing or incomplete fetch is never counted as zero solves. */
+public enum FetchStatus {
+    PENDING, COMPLETE, INCOMPLETE, FAILED
+}
+
+
+==================================================
+FILE: block2-analysis/src/main/java/com/block2/analysis/AnalysisResult.java
+==================================================
+package com.block2.analysis;
+
+import javax.persistence.*;
+import java.time.LocalDateTime;
+
+@Entity
+@Table(name = "analysis_result")
+public class AnalysisResult {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "analysis_result_id")
+    private Long analysisResultId;            // BIGINT, PK
+
+    @Column(name = "user_id", nullable = false)
+    private Long userId;                      // BIGINT, FK to the user table (Block 1), plain id for now
+
+    @Column(name = "analyzed_at")
+    private LocalDateTime analyzedAt;         // TIMESTAMP
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "fetch_status", length = 16, nullable = false)
+    private FetchStatus fetchStatus;          // VARCHAR(16)
+
+    protected AnalysisResult() {              // required by JPA
+    }
+
+    public AnalysisResult(Long userId, LocalDateTime analyzedAt, FetchStatus fetchStatus) {
+        this.userId = userId;
+        this.analyzedAt = analyzedAt;
+        this.fetchStatus = fetchStatus;
+    }
+
+    public Long getAnalysisResultId() { return analysisResultId; }
+    public Long getUserId() { return userId; }
+    public void setUserId(Long userId) { this.userId = userId; }
+    public LocalDateTime getAnalyzedAt() { return analyzedAt; }
+    public void setAnalyzedAt(LocalDateTime analyzedAt) { this.analyzedAt = analyzedAt; }
+    public FetchStatus getFetchStatus() { return fetchStatus; }
+    public void setFetchStatus(FetchStatus fetchStatus) { this.fetchStatus = fetchStatus; }
+}
+
+
+==================================================
+FILE: block2-analysis/src/main/java/com/block2/analysis/AnalysisResultRepository.java
+==================================================
+package com.block2.analysis;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface AnalysisResultRepository extends JpaRepository<AnalysisResult, Long> {
+}
+
+
+==================================================
+FILE: block2-analysis/src/main/java/com/block2/analysis/StartupCheck.java
+==================================================
+package com.block2.analysis;
+
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.stereotype.Component;
+
+import java.time.LocalDateTime;
+
+/** Runs once at startup: saves one row and prints it, to prove the database works. */
+@Component
+public class StartupCheck implements CommandLineRunner {
+
+    private final AnalysisResultRepository repository;
+
+    public StartupCheck(AnalysisResultRepository repository) {
+        this.repository = repository;
+    }
+
+    @Override
+    public void run(String... args) {
+        AnalysisResult saved = repository.save(
+                new AnalysisResult(1L, LocalDateTime.now(), FetchStatus.PENDING));
+        System.out.println("STARTUP CHECK OK: saved AnalysisResult id=" + saved.getAnalysisResultId()
+                + ", status=" + saved.getFetchStatus() + ", rows in table=" + repository.count());
+    }
+}
+
+
+==================================================
+FILE: block2-analysis/src/test/java/com/block2/analysis/AnalysisResultRepositoryTest.java
+==================================================
+package com.block2.analysis;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+
+import java.time.LocalDateTime;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest
+class AnalysisResultRepositoryTest {
+
+    @Autowired
+    private AnalysisResultRepository repository;
+
+    @Test
+    void saveAndReadBack() {
+        AnalysisResult saved = repository.save(
+                new AnalysisResult(42L, LocalDateTime.now(), FetchStatus.COMPLETE));
+        assertNotNull(saved.getAnalysisResultId());
+        AnalysisResult found = repository.findById(saved.getAnalysisResultId()).orElseThrow();
+        assertEquals(42L, found.getUserId());
+        assertEquals(FetchStatus.COMPLETE, found.getFetchStatus());
+    }
+}
+
+
+==================================================
+FILE: block2-analysis/README.md
+==================================================
+# Block 2: Analysis & Placement (starter)
+
+A small Spring Boot project. It uses an H2 in-memory database and has one table so far: `analysis_result`.
+H2 is in memory, so the data disappears every time you stop the app. That is normal.
+
+## What you need
+- IntelliJ IDEA (Community or Ultimate)
+- JDK 11 or newer (17 and 21 also work). In IntelliJ you can download one: File > Project Structure > SDK > Add SDK > Download JDK.
+- Internet the first time, so Maven can download libraries.
+- You do NOT need to install Maven. IntelliJ has it built in.
+
+## Run it in IntelliJ
+1. Unzip `block2-analysis.zip`.
+2. In IntelliJ: File > Open. Choose the `pom.xml` file (or the folder) and click "Open as Project".
+3. Wait for the bottom bar to finish "Importing / Resolving Maven dependencies". The first time takes a few minutes.
+4. If IntelliJ asks for a JDK, set one: File > Project Structure > Project > SDK (11 or newer).
+5. Open `src/main/java/com/block2/analysis/Block2Application.java`.
+6. Click the green play button next to `main` and choose Run.
+7. In the Run window at the bottom, look for this line:
+   `STARTUP CHECK OK: saved AnalysisResult id=1, status=PENDING, rows in table=1`
+   That means the app started and saved a row.
+8. The app keeps running (it is a web app). Press the red stop button to stop it.
+
+## See the data in the H2 console
+While the app is running, open http://localhost:8080/h2-console in your browser. Use:
+- JDBC URL: `jdbc:h2:mem:block2`
+- User name: `sa`
+- Password: leave empty
+
+Click Connect, then run: `SELECT * FROM ANALYSIS_RESULT;`
+
+## Run the test
+Open `src/test/java/com/block2/analysis/AnalysisResultRepositoryTest.java` and click the green play button next to the class name.
+
+## Files
+- `pom.xml`: project settings and libraries (Spring Web, Spring Data JPA, H2).
+- `src/main/resources/application.properties`: H2 database settings and the console switch.
+- `Block2Application.java`: the main class. Starts the app.
+- `AnalysisResult.java`: the entity. One object = one row in `analysis_result`.
+  Fields: analysis_result_id (PK, generated), user_id, analyzed_at, fetch_status.
+- `FetchStatus.java`: enum PENDING, COMPLETE, INCOMPLETE, FAILED.
+- `AnalysisResultRepository.java`: gives you save, find, delete without writing SQL.
+- `StartupCheck.java`: saves one test row when the app starts and prints it.
+- `AnalysisResultRepositoryTest.java`: saves a row and reads it back.
+
+## Next steps
+Add the next entity (for example SolvedProblem) one at a time. user_id is a plain number for now, because the user table belongs to Block 1.
+
